@@ -223,9 +223,12 @@ const { check, section, done } = runner("App tests");
     await ph.p.tap('.nav button[data-tab="istorija"]'); await ph.p.tap("text=Sinhronizuj sad"); await ph.p.waitForTimeout(900);
     check(await ph.p.evaluate(() => S.sessions.length === 2 && JSON.parse(localStorage.getItem("trening-za-decu-v1")).sessions.length === 2), "a deleted workout stays deleted on the other device");
     await ph.p.tap('[data-act="drvoff"]'); await ph.p.waitForTimeout(150);
-    check(await ph.p.isVisible(".sheet >> text=Prekinuti vezu sa Google Drive-om?"), "disconnecting asks in an app-style panel");
-    await ph.p.tap('[data-act="confirmyes"]'); await ph.p.waitForTimeout(200);
-    check(await ph.p.isVisible("text=Poveži Google Drive"), "... and disconnects");
+    check(await ph.p.isVisible("#undoBar >> text=Veza sa Google Drive-om je prekinuta") && !(await ph.p.isVisible(".sheet")) && await ph.p.isVisible("text=Poveži Google Drive"),
+      "disconnecting: no \"Are you sure?\" panel, an undo bar instead");
+    await ph.p.tap("[data-undo]"); await ph.p.waitForTimeout(200);
+    check(await ph.p.isVisible("text=Povezano") && await ph.p.evaluate(() => Drive.state().connected), "... Undo keeps Google Drive connected");
+    await ph.p.tap('[data-act="drvoff"]'); await ph.p.waitForTimeout(7400);
+    check(await ph.p.isVisible("text=Poveži Google Drive") && await ph.p.evaluate(() => !Drive.state().connected && !document.getElementById("undoBar")), "... and disconnects when the 7 seconds are over");
     await ph.ctx.close(); await tb.ctx.close();
   });
 
@@ -266,6 +269,88 @@ const { check, section, done } = runner("App tests");
     await p.keyboard.press("Escape"); await p.waitForTimeout(150); check(await p.evaluate(() => !focus), "Esc leaves the exercise screen");
     await ctx.close();
   });
+
+
+  // Cookbook motion standard: every pattern's end state, once normally and once with reduced motion
+  for (const reduced of [false, true]) {
+    const tag = reduced ? " (reduced motion)" : "";
+    await part("Motion" + tag, async () => {
+      const { ctx, p } = await open(b, U, { seed: plainSeed(), hash: "#istorija" }); track(p);
+      if (reduced) { await p.emulateMedia({ reducedMotion: "reduce" }); await p.waitForTimeout(50); }
+      // 1 switch: sound
+      const sw = '.srow [data-act="mute"]';
+      check(await p.getAttribute(sw, "role") === "switch" && await p.getAttribute(sw, "aria-checked") === "false", "sound is a switch (role=switch, off as saved)" + tag);
+      await p.tap(sw); await p.waitForTimeout(350);
+      check(await p.getAttribute(sw, "aria-checked") === "true" && await p.evaluate(() => S.settings.mute === false && JSON.parse(localStorage.getItem("trening-za-decu-v1")).settings.mute === false), "tapping the switch turns sound on and saves it" + tag);
+      await p.focus(sw); await p.keyboard.press("Space"); await p.waitForTimeout(350);
+      check(await p.getAttribute(sw, "aria-checked") === "false" && await p.evaluate(() => S.settings.mute === true), "keyboard: Space turns it off again" + tag);
+      // 13 number roll: the total rolls to the new value
+      await p.evaluate(() => { S.sessions.push({ id: "x1", date: new Date().toISOString(), place: "in", items: [{ ex: "most", sets: [{ v: 8 }] }] }); render(); });
+      await p.waitForTimeout(100);
+      const mid = await p.evaluate(() => !!document.querySelector('b[data-roll="total"] .rl'));
+      check(reduced ? !mid : mid, reduced ? "number roll: no rolling digits with reduced motion" + tag : "number roll: the digits roll" + tag);
+      await p.waitForTimeout(800);
+      check(await p.evaluate(() => document.querySelector('b[data-roll="total"]').textContent === String(S.sessions.length)), "number roll ends on the real total" + tag);
+      // 6 progress button: a bar while Drive works, never a percentage
+      const prog = await p.evaluate(() => { if (!window.Drive || !Drive.available) return "no drive"; const o = Drive.state; Drive.state = () => Object.assign(o(), { connected: true, busy: true });
+        render(); const btn = document.querySelector(".pill.prog"); const r = btn && btn.getAttribute("aria-busy") === "true" && btn.disabled && !/%/.test(btn.textContent); Drive.state = o; render(); return r; });
+      check(prog === true, "progress button: busy and disabled while saving, no percentage" + tag, String(prog));
+      // 4 pill glide: Vežbe filter
+      await p.tap('.nav button[data-tab="vezbe"]'); await p.waitForTimeout(100);
+      await p.tap('[data-act="fp"][data-g="out"]'); await p.waitForTimeout(400);
+      const gl = await p.evaluate(() => { const on = document.querySelector('[data-act="fp"].on'), g = on.parentElement.querySelector(".glide"); const m = new DOMMatrix(getComputedStyle(g).transform);
+        return on.dataset.g === "out" && Math.abs(m.m41 - on.offsetLeft) < 1 && Math.abs(g.offsetWidth - on.offsetWidth) < 1; });
+      check(gl, "pill glide: the pill ends behind the chosen chip" + tag);
+      const nav = await p.evaluate(() => { const d = document.querySelector(".nav-dot"), i = document.querySelector('.nav button[aria-current="page"] i'); return Math.abs(d.getBoundingClientRect().left - i.getBoundingClientRect().left) < 1.5; });
+      check(nav, "tabs: the green dot ends under the open tab" + tag);
+      // 12 shake on error: new exercise without a name
+      await p.tap("text=Dodaj novu vežbu");
+      await p.waitForTimeout(200);
+      await p.evaluate(() => document.querySelector('[data-act="nxsave"]').click()); await p.waitForTimeout(60);
+      const er = await p.evaluate(() => { const i = document.getElementById("nx-name"), e = document.getElementById("nx-err");
+        return { txt: e.textContent, role: e.getAttribute("role"), inv: i.getAttribute("aria-invalid"), anim: getComputedStyle(i).animationName, open: !!sheet, focus: document.activeElement === i }; });
+      check(er.txt === "Prvo upiši naziv" && er.role === "alert" && er.inv === "true" && er.open && er.focus, "form error: message next to the field, field focused" + tag, JSON.stringify(er));
+      check(reduced ? er.anim === "none" : er.anim === "shake", reduced ? "form error: no shake with reduced motion" : "form error: the field shakes", er.anim);
+      await p.fill("#nx-name", "Moja vežba"); await p.evaluate(() => document.querySelector('[data-act="nxsave"]').click()); await p.waitForTimeout(200);
+      check(await p.evaluate(() => !sheet && S.custom.some(c => c.name === "Moja vežba")), "form: saves once the name is filled in" + tag);
+      // 11 undo toast with a countdown line
+      await p.evaluate(() => { const id = S.custom.find(c => c.name === "Moja vežba").id; sheet = { type: "detail", id }; render(); });
+      await p.tap("text=Obriši vežbu"); await p.waitForTimeout(150);
+      const line = await p.evaluate(() => { const l = document.querySelector("#undoBar .undo-line"); return l ? getComputedStyle(l).display : "missing"; });
+      check(await p.isVisible("#undoBar") && (reduced ? line === "none" : line === "block"), reduced ? "undo bar shown, without the moving line" + tag : "undo bar shown with its 7-second line", line);
+      await p.tap("[data-undo]"); await p.waitForTimeout(150);
+      check(await p.evaluate(() => S.custom.some(c => c.name === "Moja vežba")) && !(await p.isVisible("#undoBar")), "Undo brings the exercise back" + tag);
+      // 15 task check: a finished set pops
+      await p.evaluate(() => { S.plan = { place: "in", warmed: true, items: [buildItem("cucanj"), buildItem("most")] }; persistPlan(); tab = "danas"; focus = { i: 0 }; selSet = 0; render(false); });
+      await press(p, '[data-act="complete"]'); await p.waitForTimeout(60);
+      const pop = await p.evaluate(() => { const c = document.querySelector('.set.done'); return c ? { pop: c.classList.contains("pop"), anim: getComputedStyle(c).animationName, label: c.getAttribute("aria-label") } : null; });
+      check(pop && pop.pop && /gotova/.test(pop.label) && (reduced ? pop.anim === "none" : pop.anim === "setPop"), reduced ? "set check: marked done, no pop with reduced motion" : "set check: marked done with a pop", JSON.stringify(pop));
+      // 17 confetti only for rare wins
+      await p.evaluate(() => { rest = null; S.plan.items[0].sets.forEach(x => { x.v = 1; x.done = true; }); S.plan.items.splice(1); finish(); });
+      const c1 = await p.evaluate(() => ({ win: !!(party.records.length || party.badges.length), conf: !!document.querySelector(".party .confetti") }));
+      check(c1.win === c1.conf, "confetti only when the workout brought a record or a medal" + tag, JSON.stringify(c1));
+      const c0 = await p.evaluate(() => { party = { n: 20, ex: 1, sets: 3, records: [], badges: [] }; render(false); return { bravo: !!document.querySelector(".party h1"), conf: !!document.querySelector(".party .confetti") }; });
+      check(c0.bravo && !c0.conf, "an ordinary workout: celebration without confetti" + tag, JSON.stringify(c0));
+      await p.evaluate(() => { party = null; S.plan = { place: "in", warmed: true, items: [buildItem("cucanj")] }; S.plan.items[0].sets.forEach(x => { x.v = 99; x.done = true; }); finish(); });
+      const c2 = await p.evaluate(() => { const c = document.querySelector(".party .confetti"); return { rec: party.records.length, conf: !!c, shown: c ? getComputedStyle(c).display : "" }; });
+      check(c2.rec > 0 && c2.conf && (reduced ? c2.shown === "none" : c2.shown !== "none"), reduced ? "a new record: confetti stays hidden with reduced motion" : "a new record: confetti", JSON.stringify(c2));
+      await ctx.close();
+      // 16 slide-over panel and 3 magnetic cards, on a computer
+      const d = await open(b, U, { viewport: { width: 1366, height: 768 }, isMobile: false, hasTouch: false, seed: plainSeed(), hash: "#vezbe" }); track(d.p);
+      if (reduced) await d.p.emulateMedia({ reducedMotion: "reduce" });
+      await d.p.click(".exlist .row >> nth=0"); await d.p.waitForTimeout(350);
+      const side = await d.p.evaluate(() => { const s = document.querySelector(".sheet"), r = s.getBoundingClientRect(); return document.querySelector(".sheet-bg").classList.contains("side") && Math.abs(r.right - innerWidth) < 1 && r.height >= innerHeight - 1; });
+      check(side, "computer: exercise details slide in from the right, full height" + tag);
+      await d.p.keyboard.press("Escape"); await d.p.waitForTimeout(150);
+      check(!(await d.p.isVisible(".sheet")), "computer: Esc closes the side panel" + tag);
+      await d.p.tap('.nav button[data-tab="danas"]').catch(() => d.p.click('.nav button[data-tab="danas"]')); await d.p.waitForTimeout(150);
+      const card = '.wide-only .place[data-g="in"]', bx = await d.p.locator(card).boundingBox();
+      await d.p.mouse.move(bx.x + bx.width - 4, bx.y + bx.height - 4); await d.p.waitForTimeout(300);
+      const mt = await d.p.evaluate(sel => document.querySelector(sel).style.transform, card);
+      check(reduced ? !mt : /translate\(\d/.test(mt), reduced ? "computer: place cards stay still with reduced motion" : "computer: place cards lean toward the mouse", mt);
+      await d.ctx.close();
+    });
+  }
 
   await part("Offline and weak signal", async () => {
     const { ctx, p } = await open(b, U, { sw: "allow" }); track(p);
