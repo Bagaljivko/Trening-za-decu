@@ -1,13 +1,21 @@
 name: Tests
 
+# Cookbook recipes/spend-fewer-github-minutes.md: the full suite runs locally before every push (CLAUDE.md);
+# GitHub runs it once per change on main, skips text-only changes and cancels an outdated run.
 on:
   push:
-  pull_request:
+    branches: [main]
+    paths-ignore: ['**/*.md', 'docs/**']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   app:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
