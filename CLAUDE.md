@@ -58,6 +58,10 @@ Cookbook last read: 2026-12-22 · design-reviewer
 - Read starter/ only when creating a new project: start from the closest app in starter/blueprints.md.
 - Agents: the Cookbook's agents/ holds the one master copy. Copy it into .claude/agents/ unchanged; improve the
   master in the Cookbook, never a private copy.
+- Engineering lead (owner's standard, every app): copy the Cookbook's agents/engineering-lead.md into .claude/agents/
+  and run it the way that file says, facts script first: once now if there is no docs/engineering-report.md, before
+  merging a bigger change (data, sync, migration, sign-in, money, new service, multi-session), and before a launch.
+  Small fixes skip it. This is the owner's standing OK for those runs.
 - A piece shaped your work: add one line to usage.md (date · project · path · helped | partly | failed | not needed).
 - End of every session: ask "did we learn anything worth keeping?" (about the work, and about me for me/), tell me in one line what you're sending.
   You decide what to send and write each lesson or fix as a short exact line; a subagent on the cheapest model (Agent
