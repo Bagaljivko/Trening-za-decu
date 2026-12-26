@@ -692,7 +692,7 @@ const ORDER = ["noge","ruke","stomak","zivotinje","ravnoteza","skokovi"];
 const PLACES = {in:"Unutra", out:"Napolju"};
 const MAX_REPS = 15, MAX_SEC = 60, MIN_SEC = 5;
 const LS_KEY = "trening-za-decu-v1";
-const APP_VERSION = "1.13";   // keep in step with CACHE in sw.js (tools/release.py does both)
+const APP_VERSION = "1.14";   // keep in step with CACHE in sw.js (tools/release.py does both)
 const SAFETY = "Zagrej se pre treninga i koristi stabilnu stolicu koja ne klizi.";
 const LOCALE = "sr-Latn-RS";
 const $app = document.getElementById("app");
@@ -1587,7 +1587,7 @@ function driveSection(){
     <p class="fine">Aplikacija vidi samo fajlove koje sama napravi.</p>
     <button class="pill" data-act="drvconnect" style="margin-top:12px">Poveži Google Drive</button></section>`;
   const when = d.lastBackup ? new Date(d.lastBackup).toLocaleString(LOCALE, {day:"numeric", month:"numeric", year:"numeric", hour:"2-digit", minute:"2-digit"}) : "još nije napravljena";
-  const status = d.busy ? "Pravim rezervnu kopiju…" : d.needsReconnect ? "Veza je istekla. Dodirni „Ponovo poveži“." : d.pending ? (d.lastError || "Izmene čekaju na rezervnu kopiju…") : "";
+  const status = d.busy ? "Pravim rezervnu kopiju…" : d.needsReconnect ? "Veza je istekla. Dodirni „Ponovo poveži“." : d.pending ? (d.lastError || "Izmene čekaju na rezervnu kopiju…") : d.unreadable ? "Jedna starija kopija na Google Drive-u ne može da se pročita. Nije obrisana, a nova se čuva pored nje." : "";
   return `<section class="settings"><h2>Google Drive</h2>
     <p class="fine" style="font-size:15px;color:var(--ink)">Povezano: <b>${esc(d.email || "Google nalog")}</b></p>
     <p class="fine">Poslednja rezervna kopija: ${esc(when)}</p>${status ? `<p class="fine" style="color:var(--warn-ink)">${esc(status)}</p>` : ""}

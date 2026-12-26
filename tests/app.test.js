@@ -232,6 +232,34 @@ const { check, section, done } = runner("App tests");
     await ph.ctx.close(); await tb.ctx.close();
   });
 
+  await part("Google Drive copy that can't be read (issue 8)", async () => {
+    const whole = JSON.stringify({ app: "trening-za-decu", version: 1, sessions: seedData().sessions, custom: [], deleted: [], settings: { restSet: 45 }, plan: null });
+    const cut = whole.slice(0, whole.length / 2);
+    const emptyPhone = async store => { const o = await open(b, U, { seed: false, google: store }); track(o.p); await o.p.tap('[data-act="drvrestore"]'); await o.p.waitForTimeout(1200); return o; };
+    const n = p => p.evaluate(() => S.sessions.length);
+    for (const [what, content] of [["damaged", cut], ["foreign", '{"app":"nesto-drugo"}'], ["empty", ""]]) {
+      const store = { folder: "F1", file: "B1", content }, e = await emptyPhone(store);
+      check(store.content === content && !store.uploads && await e.p.isVisible("text=ne može da se pročita"), `empty phone, ${what} copy: nothing is uploaded and the app says so`, `uploads ${store.uploads}`);
+      if (what === "damaged") { store.content = whole; await e.p.evaluate(() => Drive.syncNow()); check(await n(e.p) === 12, "... and when the copy can be read again, everything comes back"); }
+      await e.ctx.close();
+    }
+    const s2 = { folder: "F1", file: "B1", content: whole }, c = await open(b, U, { seed: plainSeed(), google: s2, hash: "#istorija" }); track(c.p);
+    await c.p.evaluate(() => { for (const k of ["text", "json"]) Response.prototype["_" + k] = Response.prototype[k]; Response.prototype.json = function () { return this.url.includes("alt=media") ? Promise.reject(new TypeError("cut off")) : this._json(); }; Response.prototype.text = function () { return this.url.includes("alt=media") ? Promise.reject(new TypeError("cut off")) : this._text(); }; });
+    await c.p.evaluate(() => Drive.connect().catch(() => {}));
+    check(s2.content === whole && !s2.uploads, "connection lost while reading: nothing is uploaded");
+    await c.ctx.close();
+    const s3 = { folder: "F1", file: "B1", content: cut }, u = await open(b, U, { seed: plainSeed(), google: s3, hash: "#istorija" }); track(u.p);
+    await u.p.evaluate(() => Drive.connect()); await u.p.waitForTimeout(300);
+    check(s3.older?.[0].content === cut && JSON.parse(s3.content).sessions.length === 12, "phone with workouts: the damaged copy stays, a new one is written next to it");
+    check(await u.p.isVisible("text=ne može da se pročita"), "... and settings say that an older copy can't be read");
+    await u.p.evaluate(() => Drive.syncNow());
+    check(s3.older.length === 1 && s3.uploads === 2, "... the next backup updates the new copy, no third file");
+    s3.older[0].content = JSON.stringify({ app: "trening-za-decu", sessions: [{ id: "tablet1", date: day(1), place: "in", min: 20, items: [] }] });
+    await u.p.evaluate(() => Drive.syncNow());
+    check(await n(u.p) === 13 && JSON.parse(s3.content).sessions.length === 13, "... if the old copy becomes readable, its workouts are added");
+    await u.ctx.close();
+  });
+
   await part("Native app feel", async () => {
     const { ctx, p } = await open(b, U); track(p);
     const r = await p.evaluate(() => {

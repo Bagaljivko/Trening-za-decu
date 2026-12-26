@@ -66,14 +66,18 @@ async function fakeGoogle(ctx, store) {
     const req = route.request(), u = new URL(req.url()), m = req.method(), q = u.searchParams.get("q") || "", pth = u.pathname;
     const json = o => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(o) });
     if (pth.endsWith("/about")) return json({ user: { emailAddress: "roditelj@example.com" } });
-    if (pth === "/drive/v3/files" && m === "GET") return json({ files: q.includes("folder") ? (store.folder ? [{ id: store.folder }] : []) : (store.file ? [{ id: store.file, modifiedTime: new Date().toISOString() }] : []) });
+    if (pth === "/drive/v3/files" && m === "GET") return json({ files: q.includes("folder") ? (store.folder ? [{ id: store.folder }] : []) : (store.file ? [{ id: store.file, modifiedTime: new Date().toISOString() }] : []).concat((store.older || []).map(f => ({ id: f.id, modifiedTime: "2026-01-01T00:00:00Z" }))) });
     if (pth === "/drive/v3/files" && m === "POST") { store.folder = "F1"; return json({ id: "F1" }); }
     if (pth === "/drive/v3/files/F1") return json({ id: "F1", trashed: false });
-    if (pth === "/drive/v3/files/B1") return route.fulfill({ status: 200, contentType: "application/json", body: store.content });
+    const other = (store.older || []).find(f => pth === "/drive/v3/files/" + f.id);
+    if (other || pth === "/drive/v3/files/" + store.file) return route.fulfill({ status: 200, contentType: "application/json", body: other ? other.content : store.content });
     if (pth.startsWith("/upload/drive/v3/files")) {
+      // POST = a new file next to the ones already there; PATCH = replaces the content of that file
+      if (m === "POST") { if (store.file) (store.older = store.older || []).unshift({ id: store.file, content: store.content }); store.file = "B" + ((store.older || []).length + 1); }
+      else if (!pth.endsWith("/" + store.file)) { const o = store.older.find(f => pth.endsWith("/" + f.id)); store.older = store.older.filter(f => f !== o).concat({ id: store.file, content: store.content }); store.file = o.id; }
       const parts = req.postData().split(/--trening\w+/);
-      store.content = parts[2].split("\r\n\r\n").slice(1).join("\r\n\r\n").trim(); store.file = "B1"; store.uploads = (store.uploads || 0) + 1;
-      return json({ id: "B1", modifiedTime: new Date().toISOString() });
+      store.content = parts[2].split("\r\n\r\n").slice(1).join("\r\n\r\n").trim(); store.uploads = (store.uploads || 0) + 1;
+      return json({ id: store.file, modifiedTime: new Date().toISOString() });
     }
     return route.fulfill({ status: 404, body: "{}" });
   });

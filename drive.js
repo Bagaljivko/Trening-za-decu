@@ -24,7 +24,7 @@
 
   // ---------------- state (kept on this device only, not part of the backup) ----------------
   const st = { connected: false, email: '', folderId: '', backupId: '', lastBackup: 0, token: '', tokenExp: 0,
-    needsReconnect: false, busy: false, pending: false, lastError: '' };
+    needsReconnect: false, busy: false, pending: false, lastError: '', unreadable: false };
   function persist() {
     try {
       localStorage.setItem(KEY, JSON.stringify({ connected: st.connected, email: st.email, folderId: st.folderId,
@@ -138,11 +138,12 @@
     st.backupId = ''; persist();
     return st.folderId;
   }
-  async function findBackup() {
-    const folder = await ensureFolder();
-    const files = await findFiles(`name='${BACKUP_NAME}' and '${folder}' in parents and trashed=false`);
-    st.backupId = files.length ? files[0].id : '';
-    return files[0] || null;
+  // The contents of a copy, or null when it is damaged or not ours. A lost connection is an error, never "damaged".
+  async function readBackup(id) {
+    const res = await api(`${API}/files/${id}?alt=media`);
+    let text;
+    try { text = await res.text(); } catch (_) { throw new DriveError('Veza je prekinuta. Pokušaj ponovo.', 'offline'); }
+    try { const v = JSON.parse(text); return v && v.app === 'trening-za-decu' && Array.isArray(v.sessions) ? v : null; } catch (_) { return null; }
   }
   async function uploadFile({ id, blob, parents }) {
     const meta = { name: BACKUP_NAME, mimeType: 'application/json' };
@@ -160,18 +161,23 @@
     st.busy = true; emit();
     try {
       const folder = await ensureFolder();
-      const f = await findBackup();
+      // newest first; more than one only when an unreadable copy was kept and a new one written next to it
+      const files = await findFiles(`name='${BACKUP_NAME}' and '${folder}' in parents and trashed=false`);
+      st.backupId = '';
       let added = 0, extras = 0;
       const fresh = isFreshApp();            // empty app: restore settings and an unfinished workout too
-      if (f) {
-        let data = null;
-        try { data = await (await api(`${API}/files/${f.id}?alt=media`)).json(); } catch (e) { if (e instanceof DriveError) throw e; }
-        if (data && data.app === 'trening-za-decu') {
-          added = mergeData(data);
-          if (fresh) extras = restoreExtras(data);
-          if (added || extras) saveLocal();
-        }
+      const copies = [];
+      for (const f of files) copies.push({ id: f.id, data: await readBackup(f.id) });
+      const good = copies.filter((c) => c.data);
+      st.unreadable = good.length < copies.length;
+      // an empty phone has nothing to save yet, and a new empty copy would hide the old one
+      if (st.unreadable && !good.length && fresh) throw new DriveError('Kopija na Google Drive-u ne može da se pročita. Nije obrisana. Pokušaj ponovo kasnije.', 'unreadable');
+      for (const c of good) {
+        added += mergeData(c.data);
+        if (fresh && !extras) extras = restoreExtras(c.data);
       }
+      if (added || extras) saveLocal();
+      if (good.length) st.backupId = good[0].id;   // otherwise a new file, next to the unreadable one
       const blob = new Blob([JSON.stringify(backupData())], { type: 'application/json' });
       let r;
       try { r = await uploadFile({ id: st.backupId, blob, parents: [folder] }); }
@@ -184,7 +190,7 @@
         try { render(); } catch (_) {}
         toast(fresh ? `Vraćeno sa Google Drive-a: ${added} ${added % 10 === 1 && added % 100 !== 11 ? 'trening' : 'treninga'}${extras ? ' i podešavanja' : ''}` : `Sa Google Drive-a dodato treninga: ${added}`);
       }
-      return { found: !!f, added, extras };
+      return { found: !!files.length, added, extras };
     } finally { st.busy = false; emit(); }
   }
 
@@ -201,7 +207,7 @@
   async function reconnect() { await requestToken({ interactive: true }); await syncNow(); }
   function disconnect() {
     const t = st.token;
-    Object.assign(st, { connected: false, email: '', folderId: '', backupId: '', lastBackup: 0, token: '', tokenExp: 0, needsReconnect: false, pending: false, lastError: '' });
+    Object.assign(st, { connected: false, email: '', folderId: '', backupId: '', lastBackup: 0, token: '', tokenExp: 0, needsReconnect: false, pending: false, lastError: '', unreadable: false });
     clearTimeout(timer);
     try { localStorage.removeItem(KEY); } catch (_) {}
     emit();
