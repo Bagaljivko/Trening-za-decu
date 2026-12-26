@@ -33,7 +33,7 @@ results (one line per item).
 ## Cookbook (my reusable recipes and house rules)
 
 Cookbook: github.com/Bagaljivko/Cookbook. Follow its PRINCIPLES.md and every file in its rules/ folder.
-Cookbook last read: 2026-12-22 · design-reviewer
+Cookbook last read: 2026-12-24 · claude-code-guard-hooks (match commands, not text)
 
 - Every session, also after compaction: follow me/CLAUDE.md (who I am and how I work, ~35 lines). Open the other
   me/ files only when its table says so.
@@ -45,6 +45,12 @@ Cookbook last read: 2026-12-22 · design-reviewer
 - Every session: rules/think-before-coding.md. Don't guess (two readings: show both), change only what the task
   needs, prove it with a check. Grill me (question rounds, each with a recommended answer) before the first code
   of a new project and before any bigger change; small fixes skip it.
+- Guards (owner's standard): a rule can be ignored, a guard can't. A project with real data, a live deploy or a
+  shared main installs the Cookbook's recipes/claude-code-guard-hooks.md now (no force push, no secrets, no live
+  database reset, ask before work is thrown away), plus a push guard that runs its own checks if it has a check
+  script. Small apps without live data skip it. Test the guard once; if hooks don't run there, say so.
+- Websites (landing pages, marketing sites; not app screens): always build with a design skill, MotionSites Web
+  Builder first (owner's standing OK). Install, scan and media rules: the Cookbook's recipes/web-design-ideas.md.
 
 - First time: read PRINCIPLES.md and every rules/ file (search INDEX.md when needed, don't read it whole), then set "Cookbook last read" to the newest
   CHANGELOG.md entry (date · name).
@@ -77,3 +83,12 @@ Cookbook last read: 2026-12-22 · design-reviewer
   - It failed or needed a fix: also correct the piece itself. Put what failed under Gotchas, make its steps and code
     the way that works, and fix its top lines so the next project starts the right way.
   - You improved an agent: change the master in the Cookbook's agents/, then re-copy it here.
+
+## Working alongside other Claudes (required)
+Other Claude sessions, on other accounts, work in this repo at the same time.
+- Before writing any code, find or create a GitHub issue for the work. If it is already assigned or labeled "in-progress" by someone else, do not touch it: pick other work or ask your human.
+- Claim it: assign it to your account, add the "in-progress" label, and comment "Claimed by <account> on <date>: <one-line plan>".
+- Within the first few minutes, open a draft PR from your own branch named claude/<issue-number>-<short-name>, linked to the issue. Never commit straight to main.
+- Before starting and before every push, check the other open PRs. If one changes the same files, stop and comment on both PRs before going on.
+- When done or stopping: merge through the PR, or remove the label and comment where you left off.
+- Main only changes through a PR with passing tests.

@@ -2,6 +2,8 @@
 
 A bodyweight training app for a 10-year-old, built from the same structure as `training-app`. The interface is in Serbian (Latin script). It works offline and installs to the home screen on Android and iPad.
 
+Working on it? Start with [docs/HANDOFF.md](docs/HANDOFF.md).
+
 ## What it does
 - **Gde treniraš danas?** Pick **Unutra** (quiet, a small patch of floor next to a chair, at most one quiet jump) or **Napolju** (2 to 4 jumping or running exercises).
 - Each workout has 6 to 8 exercises covering legs, upper body (including the chair), core and balance. It is reshuffled every time and avoids the exercises from the last workout.
